@@ -1,0 +1,56 @@
+{
+  "name": "@ciranda/backdrop",
+  "version": "0.1.0",
+  "description": "Background blur and replacement for a camera track, on the device: WebGL2, no WebAssembly, nothing downloaded, nothing sent, fail-closed",
+  "keywords": [
+    "background-blur",
+    "virtual-background",
+    "background-replacement",
+    "person-segmentation",
+    "selfie-segmentation",
+    "mediastreamtrack",
+    "webgl2",
+    "electron",
+    "pear",
+    "privacy"
+  ],
+  "author": "Ciranda (https://ciranda.dev)",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/ciranda-dev/backdrop#readme",
+  "repository": "github:ciranda-dev/backdrop",
+  "bugs": "https://github.com/ciranda-dev/backdrop/issues",
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./backgrounds/*": "./backgrounds/*",
+    "./models/*": "./models/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "lib/",
+    "models/selfie_segmentation_landscape.tflite",
+    "backgrounds/*.webp",
+    "LICENSE",
+    "NOTICE",
+    "README.md"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "brittle test/*.js",
+    "test:gpu": "${ELECTRON:-electron} bench/main.cjs index.html 4",
+    "bench": "${ELECTRON:-electron} bench/main.cjs index.html 12",
+    "gallery": "${ELECTRON:-electron} bench/main.cjs gallery.html",
+    "backgrounds": "sh scripts/make-backgrounds.sh",
+    "fixtures": "node scripts/fixtures.js",
+    "lint": "prettier --check ."
+  },
+  "devDependencies": {
+    "brittle": "^4.5.0",
+    "prettier": "^3.9.10",
+    "prettier-config-holepunch": "^2.0.0"
+  }
+}

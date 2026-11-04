@@ -1,0 +1,6 @@
+docs/quality/
+backgrounds/
+models/
+test/fixtures/
+bench/out/
+node_modules/
