@@ -83,7 +83,9 @@ export async function createBackdrop({ model = MODEL_URL, sha256: expected, work
   if (model instanceof Uint8Array) bytes = model
   else if (model instanceof ArrayBuffer) bytes = new Uint8Array(model)
   else {
-    const response = await fetch(model)
+    const response = await fetch(model).catch((err) => {
+      throw new BackdropError('The model could not be read: ' + err.message, 'model')
+    })
     if (!response.ok) {
       throw new BackdropError('The model could not be read: ' + response.status, 'model')
     }
@@ -116,8 +118,8 @@ class Backdrop {
   // image: an ImageBitmap for 'image' (copied: the caller keeps its own). stopSource: stopping the
   // effect's track also stops `track` (default false)
   attach(track, options = {}) {
-    if (!track || track.kind !== 'video') {
-      throw new BackdropError('A video track is needed', 'track')
+    if (!track || track.kind !== 'video' || track.readyState === 'ended') {
+      throw new BackdropError('A live video track is needed', 'track')
     }
     const effect = new Effect(this, track, options)
     this.effects.add(effect)
@@ -219,14 +221,14 @@ class Effect {
       if (data.state === 'running') this.settle.resolve(this)
       if (data.state === 'failed' || data.state === 'ended') {
         const err = new BackdropError(
-          data.message || 'The background effect stopped: ' + data.reason,
+          data.message || 'The background effect stopped' + (data.reason ? ': ' + data.reason : ''),
           data.reason || data.state
         )
         this.settle.reject(err)
         for (const [, check] of this.checks) check.reject(err)
         this.checks.clear()
-        // fail closed here too: the effect's track ends whatever the worker managed
-        if (data.state === 'failed') this.end()
+        // fail closed here too: the effect ends as with stop(), whatever the worker managed
+        this.stop()
       }
       const event = { state: this.state, reason: this.reason, message: data.message || null }
       for (const fn of this.listeners.state) fn(event)
@@ -264,9 +266,9 @@ class Effect {
   // check({ durationMs, limitMs }) → Promise<{ ok, p50, p95, frames }>: the time of each frame
   // drawn over the next durationMs (2 s), and whether its p95 is within limitMs (CHECK_MS)
   check({ durationMs = 2000, limitMs } = {}) {
-    if (this.stopped || this.state === 'failed') {
+    if (this.stopped) {
       return Promise.reject(
-        new BackdropError('The effect is not running', this.reason || 'stopped')
+        new BackdropError('The effect is not running', this.reason || this.state)
       )
     }
     const id = this.nextCheck++
@@ -287,10 +289,6 @@ class Effect {
     if (!set) throw new BackdropError('Unknown event: ' + name, 'event')
     set.add(fn)
     return () => set.delete(fn)
-  }
-
-  end() {
-    this.nativeStop()
   }
 
   // Stops the effect: its track ends (and the camera too, with stopSource)

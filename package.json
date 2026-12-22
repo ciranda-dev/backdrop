@@ -17,7 +17,10 @@
   "author": "Ciranda (https://ciranda.dev)",
   "license": "Apache-2.0",
   "homepage": "https://github.com/ciranda-dev/backdrop#readme",
-  "repository": "github:ciranda-dev/backdrop",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ciranda-dev/backdrop.git"
+  },
   "bugs": "https://github.com/ciranda-dev/backdrop/issues",
   "type": "module",
   "exports": {
@@ -40,7 +43,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "brittle test/*.js",
+    "test": "brittle-node test/*.js",
     "test:gpu": "${ELECTRON:-electron} bench/main.cjs index.html 4",
     "bench": "${ELECTRON:-electron} bench/main.cjs index.html 12",
     "gallery": "${ELECTRON:-electron} bench/main.cjs gallery.html",
@@ -49,8 +52,8 @@
     "lint": "prettier --check ."
   },
   "devDependencies": {
-    "brittle": "^4.5.0",
-    "prettier": "^3.9.10",
+    "brittle": "^4.6.1",
+    "prettier": "^3.10.3",
     "prettier-config-holepunch": "^2.0.0"
   }
 }
