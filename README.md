@@ -39,6 +39,8 @@ model are loaded relative to `index.js`.
 
 ## Usage
 
+In a page with `<video autoplay muted></video>`, as a module script:
+
 ```js
 import { createBackdrop, isSupported } from '@ciranda/backdrop'
 
@@ -47,10 +49,11 @@ if (isSupported()) {
   const backdrop = await createBackdrop()
   const effect = backdrop.attach(camera.getVideoTracks()[0], { mode: 'light', stopSource: true })
 
-  video.srcObject = new MediaStream([effect.track])
+  document.querySelector('video').srcObject = new MediaStream([effect.track])
   await effect.ready
 
-  effect.set({ mode: 'image', image: await createImageBitmap(imageBlob) })
+  const picture = await fetch('dusk.webp') // any image your page serves, such as one in backgrounds/
+  await effect.set({ mode: 'image', image: await createImageBitmap(await picture.blob()) })
 }
 ```
 
@@ -79,7 +82,8 @@ Returns a promise for a `Backdrop`. The model is parsed here, so an invalid mode
 
 ### `backdrop.attach(track[, options])`
 
-Returns an `Effect` for a video `MediaStreamTrack`.
+Returns an `Effect` for a live video `MediaStreamTrack`. A track that has ended throws a
+`BackdropError` with code `'track'`.
 
 | Option       | Type          | Default   | Description                                                                 |
 | ------------ | ------------- | --------- | --------------------------------------------------------------------------- |
@@ -116,6 +120,10 @@ Stops every effect created by this backdrop.
 | `failed`  | `'broken'`, `'slow'`, `'unsupported'` | The output track has ended. No frame is output.   |
 | `ended`   | `'stopped'` or none                   | The effect was stopped, or the input track ended. |
 
+On `failed` and `ended` the effect stops as with `stop()` before the event is emitted: its worker
+closes, `stopSource` stops the input track, `set()` is ignored and `check()` rejects from then on.
+To fall back to the raw camera on `failed`, leave `stopSource` off.
+
 `stats` is emitted about once per second while frames are drawn:
 
 | Field                  | Description                                                                               |
@@ -124,13 +132,14 @@ Stops every effect created by this backdrop.
 | `p50`, `p95`           | Milliseconds per frame over the last 2 s, from reading the frame to the GPU finishing it. |
 | `fps`                  | Output frames per second.                                                                 |
 | `level`                | Quality level, 0 to 3.                                                                    |
-| `processed`, `dropped` | Frames output, and frames received but not output.                                        |
+| `processed`, `dropped` | Frames output, and frames received before the first output frame and not output.          |
 | `gpuP50`, `gpuP95`     | GPU timer query results, when `gpuTiming` is on.                                          |
 
 ### Errors
 
 Errors are `BackdropError` instances with a `code`: `'model'`, `'track'`, `'mode'`, `'event'`, an
-unsupported reason, or a failure reason.
+unsupported reason, a failure reason, or `'stopped'` and `'ended'` for an effect that is no longer
+running.
 
 ### Constants
 
@@ -181,11 +190,10 @@ the level by one. If the output stays under 12 fps for 5 s, the effect fails wit
 | MacBook, Apple M5, macOS 26 | Electron 45.2.1 (Chromium 156) | 640 × 360, 24 fps | image       | 5.4 ms | 8.0 ms |
 | MacBook, Apple M5, macOS 26 | Electron 45.2.1 (Chromium 156) | 256 × 144         | model only  | 2.3 ms | 2.5 ms |
 
-Output was 24 fps with no dropped frames in every mode. p95 is the highest per-second value over
-12 s of one run; shorter runs (`npm run test:gpu`, 4 s) include more warm-up and show p95 values
-of 9 to 11 ms. The time is measured in the worker from reading a frame to the GPU finishing it.
-The first output frame arrives 60 to 120 ms after `attach()`. Windows, Linux and Intel GPUs have
-not been measured yet.
+Output was 24 fps in every mode. p95 is the highest per-second value over 12 s of one run; shorter
+runs (`npm run test:gpu`, 4 s) include more warm-up and show p95 values of 9 to 11 ms. The time is
+measured in the worker from reading a frame to the GPU finishing it. The first output frame arrives
+60 to 120 ms after `attach()`. Windows, Linux and Intel GPUs have not been measured yet.
 
 To run the benchmark:
 
@@ -201,15 +209,16 @@ each mode in `bench/out/`. `npm run gallery` writes the quality comparison in
 
 ## Browser and Electron support
 
-| Requirement                                                               | Notes                                               |
-| ------------------------------------------------------------------------- | --------------------------------------------------- |
-| `MediaStreamTrackProcessor` and `MediaStreamTrackGenerator` on the window | Chromium 94 and later. Not in Firefox or Safari.    |
-| Module workers, `OffscreenCanvas`, `VideoFrame`                           |                                                     |
-| WebGL2 with `EXT_color_buffer_float` in a worker                          |                                                     |
-| CSP `worker-src 'self'`                                                   | `connect-src 'self'` if the model is loaded by URL. |
+| Requirement                                                               | Notes                                            |
+| ------------------------------------------------------------------------- | ------------------------------------------------ |
+| `MediaStreamTrackProcessor` and `MediaStreamTrackGenerator` on the window | Chromium 94 and later. Not in Firefox or Safari. |
+| Module workers, `OffscreenCanvas`, `VideoFrame`                           |                                                  |
+| WebGL2 with `EXT_color_buffer_float` in a worker                          |                                                  |
+| CSP `worker-src 'self'` and `connect-src 'self'`                          | `connect-src` loads the bundled model.           |
 
-Tested on Electron 45.2.1 (Chromium 156) on macOS, with `sandbox: true`, `contextIsolation: true`
-and the page loaded with `loadFile`.
+A `model` passed as bytes to `createBackdrop()` needs no `connect-src`. Tested on Electron 45.2.1
+(Chromium 156) on macOS, with `sandbox: true`, `contextIsolation: true` and the page loaded with
+`loadFile`.
 
 ### Pear desktop apps
 

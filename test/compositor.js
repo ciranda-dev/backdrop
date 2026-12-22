@@ -19,7 +19,7 @@ test('a picture is cover-fitted, never stretched', (t) => {
   t.is(wide.scale[0], 640 / 360 / 4)
 })
 
-test('the modes, and blur strengths as the plan sets them (≈ 4 px and ≈ 14 px at 640)', (t) => {
+test('the modes, and blur strengths as documented (≈ 4 px and ≈ 14 px at 640)', (t) => {
   t.alike(MODES, ['off', 'light', 'strong', 'image'])
   t.is(BLUR.light.sigma / BLUR.light.scale, 4)
   t.is(BLUR.strong.sigma / BLUR.strong.scale, 14)
