@@ -1,6 +1,6 @@
 {
   "name": "@ciranda/backdrop",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Background blur and replacement for a camera track, on the device: WebGL2, no WebAssembly, nothing downloaded, nothing sent, fail-closed",
   "keywords": [
     "background-blur",
