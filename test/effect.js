@@ -1,6 +1,7 @@
 import test from 'brittle'
 import { createBackdrop, BackdropError } from '../index.js'
 import { MODEL } from './helpers.js'
+import './fakes.js'
 
 class Track {
   constructor(kind = 'video') {
@@ -36,7 +37,7 @@ class Worker {
 globalThis.MediaStreamTrackProcessor = class {
   constructor({ track }) {
     this.track = track
-    this.readable = {}
+    this.readable = { cancelled: false, cancel: async () => (this.readable.cancelled = true) }
   }
 }
 globalThis.MediaStreamTrackGenerator = class extends Track {
@@ -46,12 +47,6 @@ globalThis.MediaStreamTrackGenerator = class extends Track {
   }
 }
 globalThis.Worker = Worker
-globalThis.OffscreenCanvas = class {
-  getContext() {
-    return { getExtension: () => ({ loseContext() {} }) }
-  }
-}
-globalThis.VideoFrame = class {}
 
 async function attach(options) {
   const backdrop = await createBackdrop({ model: MODEL })
@@ -129,10 +124,51 @@ test('stop() ends the effect once', async (t) => {
   await t.exception(effect.ready, /stopped/)
 })
 
+test('without stopSource a failure leaves the camera to the host', async (t) => {
+  const run = await attach()
+  run.worker.emit({ type: 'state', state: 'failed', reason: 'broken', message: null })
+  t.is(run.effect.track.readyState, 'ended')
+  t.is(run.camera.readyState, 'live')
+  const err = await run.effect.check().catch((err) => err)
+  t.is(err.code, 'broken')
+})
+
+test('the worker answering stop() changes nothing', async (t) => {
+  const { effect, worker, states } = await attach()
+  effect.stop()
+  worker.emit({ type: 'state', state: 'ended', reason: null, message: null })
+  t.alike(states, ['ended:stopped'])
+  const err = await effect.check().catch((err) => err)
+  t.is(err.code, 'stopped')
+})
+
+test('destroy() stops every effect', async (t) => {
+  const backdrop = await createBackdrop({ model: MODEL })
+  const effects = [backdrop.attach(new Track()), backdrop.attach(new Track())]
+  backdrop.destroy()
+  t.is(backdrop.effects.size, 0)
+  for (const effect of effects) t.is(effect.track.readyState, 'ended')
+})
+
+test('an effect stopped before it started lets go of the camera frames', async (t) => {
+  const createImageBitmap = globalThis.createImageBitmap
+  t.teardown(() => (globalThis.createImageBitmap = createImageBitmap))
+  globalThis.createImageBitmap = () => new Promise(() => {})
+  const backdrop = await createBackdrop({ model: MODEL })
+  const effect = backdrop.attach(new Track(), { mode: 'image', image: {} })
+  effect.stop()
+  await new Promise((resolve) => setImmediate(resolve))
+  t.ok(effect.processor.readable.cancelled)
+})
+
 test('a model that cannot be fetched rejects with a BackdropError', async (t) => {
   const fetch = globalThis.fetch
   t.teardown(() => (globalThis.fetch = fetch))
-  const replies = [() => Promise.reject(new TypeError('Failed to fetch')), () => ({ status: 404 })]
+  const replies = [
+    () => Promise.reject(new TypeError('Failed to fetch')),
+    () => ({ status: 404 }),
+    () => ({ ok: true, arrayBuffer: () => Promise.reject(new Error('aborted')) })
+  ]
   for (const reply of replies) {
     globalThis.fetch = async () => reply()
     const model = 'https://example.com/model.tflite'

@@ -120,9 +120,9 @@ Stops every effect created by this backdrop.
 | `failed`  | `'broken'`, `'slow'`, `'unsupported'` | The output track has ended. No frame is output.   |
 | `ended`   | `'stopped'` or none                   | The effect was stopped, or the input track ended. |
 
-On `failed` and `ended` the effect stops as with `stop()`: its worker closes, `stopSource` stops
-the input track, and `check()` rejects from then on. To fall back to the raw camera on `failed`,
-leave `stopSource` off.
+On `failed` and `ended` the effect stops as with `stop()` before the event is emitted: its worker
+closes, `stopSource` stops the input track, `set()` is ignored and `check()` rejects from then on.
+To fall back to the raw camera on `failed`, leave `stopSource` off.
 
 `stats` is emitted about once per second while frames are drawn:
 
@@ -132,7 +132,7 @@ leave `stopSource` off.
 | `p50`, `p95`           | Milliseconds per frame over the last 2 s, from reading the frame to the GPU finishing it. |
 | `fps`                  | Output frames per second.                                                                 |
 | `level`                | Quality level, 0 to 3.                                                                    |
-| `processed`, `dropped` | Frames output, and frames received but not output.                                        |
+| `processed`, `dropped` | Frames output, and frames received before the first output frame and not output.          |
 | `gpuP50`, `gpuP95`     | GPU timer query results, when `gpuTiming` is on.                                          |
 
 ### Errors

@@ -88,10 +88,7 @@ export async function createBackdrop({ model = MODEL_URL, sha256: expected, work
       if (!response.ok) throw new Error('HTTP ' + response.status)
       bytes = new Uint8Array(await response.arrayBuffer())
     } catch (err) {
-      throw new BackdropError(
-        'The model could not be read from ' + model + ': ' + err.message,
-        'model'
-      )
+      throw new BackdropError('The model could not be read: ' + err.message, 'model')
     }
   }
   const want = expected ?? (model === MODEL_URL ? MODEL_SHA256 : null)
@@ -168,6 +165,8 @@ class Effect {
     const processor = new globalThis.MediaStreamTrackProcessor({ track: source })
     const generator = new globalThis.MediaStreamTrackGenerator({ kind: 'video' })
     this.track = generator
+    this.processor = processor
+    this.started = false
     // The effect's own track stops the effect (and the camera, with stopSource) when it is stopped
     const nativeStop = generator.stop.bind(generator)
     this.nativeStop = nativeStop
@@ -199,6 +198,7 @@ class Effect {
         if (this.stopped) return bitmap?.close()
         const transfer = [processor.readable, generator.writable, model]
         if (bitmap) transfer.push(bitmap)
+        this.started = true
         this.worker.postMessage(
           {
             type: 'start',
@@ -302,6 +302,8 @@ class Effect {
     this.worker.postMessage({ type: 'stop' })
     setTimeout(() => this.worker.terminate(), 1000)
     this.nativeStop()
+    // the camera's frames were never handed to the worker
+    if (!this.started) this.processor.readable.cancel?.().catch(() => {})
     if (this.stopSource) this.source.stop()
     this.backdrop.effects.delete(this)
     if (this.state !== 'failed' && this.state !== 'ended') {
