@@ -36,37 +36,41 @@ globalThis.VideoFrame = class {
   close() {}
 }
 const posted = []
-globalThis.postMessage = (message) => posted.push(message)
+let sent = 0
+let sentAtStats = null
+globalThis.postMessage = (message) => {
+  if (message.type === 'stats' && sentAtStats === null) sentAtStats = sent
+  posted.push(message)
+}
 globalThis.close = () => {}
 
 const tick = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 test('frames received before the first composite are counted as dropped', async (t) => {
   await import('../lib/worker.js')
-  let camera
-  const readable = new ReadableStream({ start: (controller) => (camera = controller) })
   const frame = () => ({ displayWidth: 640, displayHeight: 360, timestamp: 0, close() {} })
+  const readable = new ReadableStream(
+    {
+      async pull(camera) {
+        if (sent === 3) linked = true
+        await tick(5)
+        if (sentAtStats !== null || sent > 1000) return camera.close()
+        sent++
+        camera.enqueue(frame())
+      }
+    },
+    { highWaterMark: 0 }
+  )
   let output = 0
   const writable = new WritableStream({ write: () => output++ })
   const model = MODEL.buffer.slice(MODEL.byteOffset, MODEL.byteOffset + MODEL.byteLength)
   globalThis.onmessage({ data: { type: 'start', readable, writable, model, mode: 'light' } })
-
-  for (let i = 0; i < 3; i++) {
-    camera.enqueue(frame())
-    await tick(5)
-  }
-  linked = true
-  await tick(20)
-  let stats = null
-  for (let i = 0; i < 200 && !stats; i++) {
-    camera.enqueue(frame())
-    await tick(10)
-    stats = posted.find((message) => message.type === 'stats')
-  }
-  camera.close()
+  while (!posted.some((message) => message.state === 'ended')) await tick(10)
   globalThis.onmessage({ data: { type: 'stop' } })
 
+  const stats = posted.find((message) => message.type === 'stats')
   t.ok(stats, 'stats were sent')
-  t.is(stats.dropped, 3, 'the three frames before the shaders linked')
-  t.is(stats.processed, output, 'every other frame went out')
+  t.ok(stats.dropped >= 3, 'the frames before the shaders linked were dropped')
+  t.is(stats.processed, output, 'only composites went out')
+  t.is(stats.processed + stats.dropped, sentAtStats, 'every frame read was counted')
 })

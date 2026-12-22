@@ -121,7 +121,8 @@ Stops every effect created by this backdrop.
 | `ended`   | `'stopped'` or none                   | The effect was stopped, or the input track ended. |
 
 On `failed` and `ended` the effect stops as with `stop()`: its worker closes, `stopSource` stops
-the input track, and `check()` rejects from then on.
+the input track, and `check()` rejects from then on. To fall back to the raw camera on `failed`,
+leave `stopSource` off.
 
 `stats` is emitted about once per second while frames are drawn:
 
@@ -137,7 +138,8 @@ the input track, and `check()` rejects from then on.
 ### Errors
 
 Errors are `BackdropError` instances with a `code`: `'model'`, `'track'`, `'mode'`, `'event'`, an
-unsupported reason, or a failure reason.
+unsupported reason, a failure reason, or `'stopped'` and `'ended'` for an effect that is no longer
+running.
 
 ### Constants
 
@@ -188,9 +190,8 @@ the level by one. If the output stays under 12 fps for 5 s, the effect fails wit
 | MacBook, Apple M5, macOS 26 | Electron 45.2.1 (Chromium 156) | 640 × 360, 24 fps | image       | 5.4 ms | 8.0 ms |
 | MacBook, Apple M5, macOS 26 | Electron 45.2.1 (Chromium 156) | 256 × 144         | model only  | 2.3 ms | 2.5 ms |
 
-Output was 24 fps in every mode, and the only dropped frames were those that arrived before the
-first output frame. p95 is the highest per-second value over 12 s of one run; shorter runs
-(`npm run test:gpu`, 4 s) include more warm-up and show p95 values of 9 to 11 ms. The time is
+Output was 24 fps in every mode. p95 is the highest per-second value over 12 s of one run; shorter
+runs (`npm run test:gpu`, 4 s) include more warm-up and show p95 values of 9 to 11 ms. The time is
 measured in the worker from reading a frame to the GPU finishing it. The first output frame arrives
 60 to 120 ms after `attach()`. Windows, Linux and Intel GPUs have not been measured yet.
 

@@ -83,13 +83,16 @@ export async function createBackdrop({ model = MODEL_URL, sha256: expected, work
   if (model instanceof Uint8Array) bytes = model
   else if (model instanceof ArrayBuffer) bytes = new Uint8Array(model)
   else {
-    const response = await fetch(model).catch((err) => {
-      throw new BackdropError('The model could not be read: ' + err.message, 'model')
-    })
-    if (!response.ok) {
-      throw new BackdropError('The model could not be read: ' + response.status, 'model')
+    try {
+      const response = await fetch(model)
+      if (!response.ok) throw new Error('HTTP ' + response.status)
+      bytes = new Uint8Array(await response.arrayBuffer())
+    } catch (err) {
+      throw new BackdropError(
+        'The model could not be read from ' + model + ': ' + err.message,
+        'model'
+      )
     }
-    bytes = new Uint8Array(await response.arrayBuffer())
   }
   const want = expected ?? (model === MODEL_URL ? MODEL_SHA256 : null)
   if (want) {
@@ -118,9 +121,10 @@ class Backdrop {
   // image: an ImageBitmap for 'image' (copied: the caller keeps its own). stopSource: stopping the
   // effect's track also stops `track` (default false)
   attach(track, options = {}) {
-    if (!track || track.kind !== 'video' || track.readyState === 'ended') {
-      throw new BackdropError('A live video track is needed', 'track')
+    if (!track || track.kind !== 'video') {
+      throw new BackdropError('A video track is needed', 'track')
     }
+    if (track.readyState === 'ended') throw new BackdropError('The track has ended', 'track')
     const effect = new Effect(this, track, options)
     this.effects.add(effect)
     return effect

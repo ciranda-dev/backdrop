@@ -63,9 +63,8 @@ async function attach(options) {
   return { backdrop, camera, effect, worker: Worker.last, states }
 }
 
-function stopsOnItsOwn(t, { backdrop, camera, effect, worker }) {
+function stopsOnItsOwn(t, { backdrop, effect, worker }) {
   t.is(effect.track.readyState, 'ended', 'the output track ended')
-  t.is(camera.readyState, 'ended', 'stopSource stopped the camera')
   t.absent(backdrop.effects.has(effect), 'the backdrop let it go')
   t.ok(
     worker.posted.some((message) => message.type === 'stop'),
@@ -82,6 +81,19 @@ test('a failed effect stops as stop() does', async (t) => {
   run.worker.emit({ type: 'state', state: 'failed', reason: 'slow' })
   t.is(run.effect.state, 'failed')
   t.alike(run.states, ['running', 'failed:slow'], 'no ended after failed')
+  t.is(run.camera.readyState, 'ended', 'stopSource stopped the camera')
+  const err = await run.effect.check().catch((err) => err)
+  t.is(err.code, 'slow')
+  await stopsOnItsOwn(t, run)
+})
+
+test('an effect that fails before its first frame rejects ready and stops', async (t) => {
+  const run = await attach({ stopSource: true })
+  run.worker.emit({ type: 'state', state: 'failed', reason: 'unsupported', message: null })
+  const err = await run.effect.ready.catch((err) => err)
+  t.ok(err instanceof BackdropError)
+  t.is(err.code, 'unsupported')
+  t.is(run.camera.readyState, 'ended', 'stopSource stopped the camera')
   await stopsOnItsOwn(t, run)
 })
 
@@ -99,7 +111,8 @@ test('check() rejects once the input ended', async (t) => {
   worker.emit({ type: 'state', state: 'running' })
   const pending = effect.check({ durationMs: 10 })
   worker.emit({ type: 'state', state: 'ended', reason: null, message: null })
-  await t.exception(pending, /stopped/)
+  const ended = await pending.catch((err) => err)
+  t.is(ended.message, 'The background effect stopped')
   const err = await effect.check().catch((err) => err)
   t.ok(err instanceof BackdropError)
   t.is(err.code, 'ended')
@@ -117,16 +130,23 @@ test('stop() ends the effect once', async (t) => {
 })
 
 test('a model that cannot be fetched rejects with a BackdropError', async (t) => {
-  const err = await createBackdrop({ model: 'file:///nowhere.tflite' }).catch((err) => err)
-  t.ok(err instanceof BackdropError)
-  t.is(err.code, 'model')
+  const fetch = globalThis.fetch
+  t.teardown(() => (globalThis.fetch = fetch))
+  const replies = [() => Promise.reject(new TypeError('Failed to fetch')), () => ({ status: 404 })]
+  for (const reply of replies) {
+    globalThis.fetch = async () => reply()
+    const model = 'https://example.com/model.tflite'
+    const err = await createBackdrop({ model }).catch((err) => err)
+    t.ok(err instanceof BackdropError)
+    t.is(err.code, 'model')
+  }
 })
 
 test('attach() refuses a track that ended', async (t) => {
   const backdrop = await createBackdrop({ model: MODEL })
   const camera = new Track()
   camera.stop()
-  t.exception(() => backdrop.attach(camera), /live video track/)
-  t.exception(() => backdrop.attach(new Track('audio')), /live video track/)
+  t.exception(() => backdrop.attach(camera), /has ended/)
+  t.exception(() => backdrop.attach(new Track('audio')), /video track/)
   t.is(backdrop.effects.size, 0)
 })
